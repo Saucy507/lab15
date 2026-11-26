@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Realidad aumentada · Proyecto inmersivo</title>
+  <script src="assets/aframe-v1.5.0.min.js"></script>
+  <script src="assets/mindar-image-aframe.prod.js"></script>
+  <style>
+    body{margin:0;overflow:hidden}
+    .nav{position:fixed;top:10px;left:10px;z-index:10;background:#7A2E12;color:#fff;border-radius:10px;padding:12px 16px;font:600 16px system-ui,sans-serif;text-decoration:none}
+    #estado{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:10;background:rgba(30,16,8,.85);color:#fff;border-radius:12px;padding:10px 16px;font:600 15px system-ui,sans-serif;text-align:center;max-width:90vw}
+  </style>
+  <script>
+    /* Mismo componente texto-canvas del laboratorio 14 (texto dibujado en canvas, admite tildes) */
+    AFRAME.registerComponent('texto-canvas', {
+      schema: { titulo:{default:''}, texto:{default:''}, ancho:{default:1}, alto:{default:0.38}, pixeles:{default:768},
+        fondo:{default:'rgba(40,24,14,0.9)'}, colorTitulo:{default:'#F2C38B'}, colorTexto:{default:'#FFFFFF'},
+        tamTitulo:{default:64}, tamTexto:{default:40} },
+      init: function () {
+        this.canvas = document.createElement('canvas');
+        this.textura = new THREE.CanvasTexture(this.canvas);
+        this.textura.colorSpace = THREE.SRGBColorSpace;
+        this.malla = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({ map: this.textura, transparent: true, side: THREE.DoubleSide }));
+        this.el.setObject3D('mesh', this.malla);
+      },
+      update: function () {
+        const d = this.data, esc = d.pixeles / d.ancho;
+        this.canvas.width = d.pixeles; this.canvas.height = Math.round(d.alto * esc);
+        this.malla.geometry.dispose(); this.malla.geometry = new THREE.PlaneGeometry(d.ancho, d.alto);
+        const c = this.canvas.getContext('2d'), W = this.canvas.width, H = this.canvas.height, m = 32;
+        c.clearRect(0, 0, W, H); c.fillStyle = d.fondo; c.beginPath(); c.roundRect(0, 0, W, H, 32); c.fill();
+        const f = 'system-ui, "Segoe UI", Arial, sans-serif'; c.textBaseline = 'top';
+        c.fillStyle = d.colorTitulo; c.font = 'bold ' + d.tamTitulo + 'px ' + f; c.fillText(d.titulo, m, m);
+        let y = m + d.tamTitulo + 18; c.fillStyle = d.colorTexto; c.font = d.tamTexto + 'px ' + f;
+        let linea = '';
+        d.texto.split(' ').forEach(p => {
+          const t = linea ? linea + ' ' + p : p;
+          if (c.measureText(t).width > W - 2 * m && linea) { c.fillText(linea, m, y); y += d.tamTexto * 1.35; linea = p; } else linea = t;
+        });
+        if (linea) c.fillText(linea, m, y);
+        this.textura.needsUpdate = true;
+      }
+    });
+
+    /* Al encontrar o perder el marcador se avisa en pantalla */
+    AFRAME.registerComponent('aviso-marcador', {
+      init: function () {
+        const estado = document.querySelector('#estado');
+        this.el.addEventListener('targetFound', () => { estado.textContent = 'Marcador detectado'; window.__marcador = true; });
+        this.el.addEventListener('targetLost', () => { estado.textContent = 'Apunta la cámara al marcador'; window.__marcador = false; });
+      }
+    });
+  </script>
+</head>
+<body>
+  <a class="nav" href="index.html">← Inicio</a>
+  <div id="estado">Permite la cámara y apunta al marcador</div>
+
+  <a-scene mindar-image="imageTargetSrc: assets/marcador.mind; maxTrack: 1; uiScanning: yes; uiLoading: yes; uiError: yes"
+           color-space="sRGB" renderer="colorManagement: true; physicallyCorrectLights: true"
+           vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+    <a-assets>
+      <a-asset-item id="taza" src="assets/taza.glb"></a-asset-item>
+    </a-assets>
+
+    <a-camera position="0 0 0" look-controls="enabled: false" cursor="fuse: false; rayOrigin: mouse" raycaster="far: 10000; objects: .clicable"></a-camera>
+    <a-entity light="type: ambient; intensity: 1.2"></a-entity>
+    <a-entity light="type: directional; intensity: 1.5" position="1 2 3"></a-entity>
+
+    <!-- Todo lo que esté dentro del target se ancla al marcador -->
+    <a-entity mindar-image-target="targetIndex: 0" aviso-marcador>
+      <!-- Modelo 3D anclado: toca para girarlo -->
+      <a-entity class="clicable" gltf-model="#taza" position="0 0 0.2" rotation="90 0 0" scale="0.32 0.32 0.32"
+        animation__gira="property: rotation; from: 90 0 0; to: 90 360 0; dur: 1500; startEvents: click">
+      </a-entity>
+      <!-- Elemento informativo 1 -->
+      <a-entity position="0 0.95 0.05"
+        texto-canvas="titulo: Café del Mirador; texto: Café de altura cultivado en el cafetal. Toca la taza para girarla."></a-entity>
+      <!-- Elemento informativo 2 -->
+      <a-entity position="0 -0.95 0.05"
+        texto-canvas="titulo: Horario; texto: Lunes a sábado, 7:00 a 18:00. Visitas guiadas por el cafetal todos los días."></a-entity>
+    </a-entity>
+  </a-scene>
+</body>
+</html>
